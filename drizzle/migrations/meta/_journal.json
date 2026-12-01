@@ -22,6 +22,13 @@
       "when": 1793763718164,
       "tag": "0002_phase_b_cost_price_and_debts",
       "breakpoints": true
+    },
+    {
+      "idx": 3,
+      "version": "7",
+      "when": 1796098835897,
+      "tag": "0003_store_recovery_and_reviews",
+      "breakpoints": true
     }
   ]
 }

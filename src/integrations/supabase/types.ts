@@ -14,6 +14,87 @@ export type Database = {
   }
   public: {
     Tables: {
+      abandoned_carts: {
+        Row: {
+          amount: number
+          converted_order_id: string | null
+          created_at: string
+          currency: string
+          customer_name: string
+          customer_phone: string
+          delivery_fee: number
+          delivery_zone: string | null
+          discount_amount: number
+          discount_code: string | null
+          id: string
+          items: Json
+          last_seen_at: string
+          session_id: string
+          status: string
+          store_slug: string
+          subtotal: number
+          updated_at: string
+          user_id: string
+        }
+        Insert: {
+          amount?: number
+          converted_order_id?: string | null
+          created_at?: string
+          currency?: string
+          customer_name: string
+          customer_phone: string
+          delivery_fee?: number
+          delivery_zone?: string | null
+          discount_amount?: number
+          discount_code?: string | null
+          id?: string
+          items?: Json
+          last_seen_at?: string
+          session_id: string
+          status?: string
+          store_slug: string
+          subtotal?: number
+          updated_at?: string
+          user_id: string
+        }
+        Update: {
+          amount?: number
+          converted_order_id?: string | null
+          created_at?: string
+          currency?: string
+          customer_name?: string
+          customer_phone?: string
+          delivery_fee?: number
+          delivery_zone?: string | null
+          discount_amount?: number
+          discount_code?: string | null
+          id?: string
+          items?: Json
+          last_seen_at?: string
+          session_id?: string
+          status?: string
+          store_slug?: string
+          subtotal?: number
+          updated_at?: string
+          user_id?: string
+        }
+        Relationships: [
+          {
+            foreignKeyName: "abandoned_carts_converted_order_id_fkey"
+            columns: ["converted_order_id"]
+            isOneToOne: false
+            referencedRelation: "orders"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "abandoned_carts_user_id_fkey"
+            columns: ["user_id"]
+            isOneToOne: false
+            referencedRelation: "profiles"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
       autoresponder_rules: {
         Row: {
           created_at: string
@@ -806,6 +887,57 @@ export type Database = {
           user_id?: string
         }
         Relationships: []
+      }
+      store_reviews: {
+        Row: {
+          approved: boolean
+          comment: string
+          created_at: string
+          customer_name: string
+          id: string
+          order_id: string
+          rating: number
+          store_id: string
+          updated_at: string
+        }
+        Insert: {
+          approved?: boolean
+          comment?: string
+          created_at?: string
+          customer_name: string
+          id?: string
+          order_id: string
+          rating: number
+          store_id: string
+          updated_at?: string
+        }
+        Update: {
+          approved?: boolean
+          comment?: string
+          created_at?: string
+          customer_name?: string
+          id?: string
+          order_id?: string
+          rating?: number
+          store_id?: string
+          updated_at?: string
+        }
+        Relationships: [
+          {
+            foreignKeyName: "store_reviews_order_id_fkey"
+            columns: ["order_id"]
+            isOneToOne: true
+            referencedRelation: "orders"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "store_reviews_store_id_fkey"
+            columns: ["store_id"]
+            isOneToOne: false
+            referencedRelation: "profiles"
+            referencedColumns: ["id"]
+          },
+        ]
       }
       user_roles: {
         Row: {
