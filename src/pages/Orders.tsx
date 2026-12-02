@@ -1,6 +1,6 @@
 import { useState, useEffect, useRef } from "react";
 import { motion } from "framer-motion";
-import { Download, Search, X, FileText, ShoppingCart, FileSpreadsheet, RefreshCw, Cloud, Sheet, CalendarClock } from "lucide-react";
+import { Download, Search, X, FileText, ShoppingCart, FileSpreadsheet, RefreshCw, Cloud, Sheet, CalendarClock, MessageCircle, Trash2, Clock3 } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Switch } from "@/components/ui/switch";
@@ -17,6 +17,10 @@ import EmptyState from "@/components/EmptyState";
 import { supabase } from "@/integrations/supabase/client";
 import { useAuth } from "@/hooks/useAuth";
 import { useRealtimeSubscription } from "@/lib/realtime";
+import { Tabs, TabsList, TabsTrigger } from "@/components/ui/tabs";
+import { formatMoney } from "@/lib/currency";
+import { ABANDONED_CART_GRACE_PERIOD_MS, isRecoveryEligible } from "../../supabase/functions/_shared/storeFollowupRules.ts";
+import { waUrl } from "@/lib/whatsapp";
 import PaymentProofsPanel from "@/components/PaymentProofsPanel";
 import WhatsAppOrderMenu from "@/components/WhatsAppOrderMenu";
 
@@ -31,6 +35,17 @@ type Order = {
   payment_status: string;
   created_at: string;
   tracking_code?: string | null;
+};
+
+type AbandonedCart = {
+  id: string;
+  store_slug: string;
+  customer_name: string;
+  customer_phone: string;
+  items: Array<{ name: string; quantity: number; subtotal: number }>;
+  amount: number;
+  currency: string;
+  last_seen_at: string;
 };
 
 const statusStyles: Record<string, string> = {
@@ -55,6 +70,10 @@ export default function Orders() {
   const isMobile = useIsMobile();
   const { user } = useAuth();
   const [orders, setOrders] = useState<Order[]>([]);
+  const [abandonedCarts, setAbandonedCarts] = useState<AbandonedCart[]>([]);
+  const [view, setView] = useState<"orders" | "abandoned">("orders");
+  const [currency, setCurrency] = useState<string | null>(null);
+  const [now, setNow] = useState(Date.now());
   const [dbLoading, setDbLoading] = useState(true);
   const [search, setSearch] = useState("");
   const [statusFilter, setStatusFilter] = useState("all");
@@ -70,15 +89,21 @@ export default function Orders() {
 
   const loadOrders = async () => {
     if (!user) return;
-    const { data } = await supabase.from("orders").select("*").eq("user_id", user.id).order("created_at", { ascending: false });
-    if (data) {
-      setOrders(data.map((o: any) => ({
+    const [ordersResult, cartsResult, profileResult] = await Promise.all([
+      supabase.from("orders").select("*").eq("user_id", user.id).order("created_at", { ascending: false }),
+      supabase.from("abandoned_carts" as any).select("id, store_slug, customer_name, customer_phone, items, amount, currency, last_seen_at, status").eq("user_id", user.id).eq("status", "open").order("last_seen_at", { ascending: false }),
+      supabase.from("profiles").select("currency").eq("id", user.id).maybeSingle(),
+    ]);
+    if (ordersResult.data) {
+      setOrders(ordersResult.data.map((o: any) => ({
         id: o.id, customer_name: o.customer_name, customer_phone: o.customer_phone || "",
         product_name: o.product_name || "", amount: Number(o.amount), platform: o.platform,
         status: o.status, payment_status: o.payment_status, created_at: o.created_at, tracking_code: o.tracking_code ?? null,
       })));
       setLastSyncAt(Date.now());
     }
+    setAbandonedCarts((cartsResult.data ?? []) as AbandonedCart[]);
+    setCurrency((profileResult.data as any)?.currency ?? null);
     setDbLoading(false);
   };
 
@@ -94,6 +119,16 @@ export default function Orders() {
     { userId: user?.id, scope: "orders" },
     [{ config: { event: "*", table: "orders", filter: `user_id=eq.${user?.id}` }, callback: () => loadOrders() }],
   );
+
+  useRealtimeSubscription(
+    { userId: user?.id, scope: "abandoned-carts", enabled: !!user },
+    [{ config: { event: "*", table: "abandoned_carts", filter: `user_id=eq.${user?.id ?? ""}` }, callback: () => loadOrders() }],
+  );
+
+  useEffect(() => {
+    const timer = window.setInterval(() => setNow(Date.now()), 60_000);
+    return () => window.clearInterval(timer);
+  }, []);
 
   // Compute filtered rows (also used inside the auto-sync effect so it stays
   // in-scope for both the effect and the JSX below the early return).
@@ -242,6 +277,79 @@ export default function Orders() {
     payment: invoiceOrder.payment_status,
   } : null;
 
+  const droppedCarts = abandonedCarts.filter((cart) => isRecoveryEligible(cart.last_seen_at, now));
+  const droppedValue = droppedCarts.reduce((sum, cart) => sum + Number(cart.amount || 0), 0);
+  const viewTabs = (
+    <Tabs value={view} onValueChange={(value) => setView(value as "orders" | "abandoned")}>
+      <TabsList className="grid w-full max-w-sm grid-cols-2">
+        <TabsTrigger value="orders">Orders</TabsTrigger>
+        <TabsTrigger value="abandoned" className="gap-1.5"><Clock3 className="h-3.5 w-3.5" />Drop-offs ({droppedCarts.length})</TabsTrigger>
+      </TabsList>
+    </Tabs>
+  );
+
+  const dismissCart = async (cart: AbandonedCart) => {
+    if (!user) return;
+    const { error } = await supabase.from("abandoned_carts" as any).delete().eq("id", cart.id).eq("user_id", user.id);
+    if (error) { toast.error("Could not remove this drop-off"); return; }
+    setAbandonedCarts((current) => current.filter((entry) => entry.id !== cart.id));
+  };
+
+  if (view === "abandoned") {
+    return (
+      <div className="space-y-4 md:space-y-6">
+        <div className="flex items-start sm:items-center justify-between gap-3 flex-wrap">
+          <div>
+            <h1 className="font-heading text-xl sm:text-2xl md:text-3xl font-bold">Checkout drop-offs</h1>
+            <p className="text-muted-foreground text-xs sm:text-sm mt-1">Shoppers who left items before placing an order</p>
+          </div>
+          <Button variant="outline" size="sm" onClick={loadOrders} className="text-xs"><RefreshCw className="h-3.5 w-3.5 mr-1.5" />Refresh</Button>
+        </div>
+        {viewTabs}
+        <div className="grid grid-cols-2 gap-3">
+          <div className="bg-card rounded-lg p-4 shadow-card text-center"><p className="font-heading text-xl font-bold">{droppedCarts.length}</p><p className="text-xs text-muted-foreground mt-1">Drop-offs over 2 hours</p></div>
+          <div className="bg-card rounded-lg p-4 shadow-card text-center"><p className="font-heading text-xl font-bold">{formatMoney(droppedValue, currency)}</p><p className="text-xs text-muted-foreground mt-1">Potential order value</p></div>
+        </div>
+        {droppedCarts.length === 0 ? (
+          <div className="bg-card rounded-lg p-8 text-center shadow-card">
+            <ShoppingCart className="h-8 w-8 mx-auto text-muted-foreground mb-2" />
+            <p className="font-medium text-sm">No checkout drop-offs yet</p>
+            <p className="text-xs text-muted-foreground mt-1">A checkout appears here after the shopper leaves it unfinished for two hours.</p>
+          </div>
+        ) : (
+          <div className="space-y-3">
+            {droppedCarts.map((cart) => {
+              const items = Array.isArray(cart.items) ? cart.items : [];
+              const itemSummary = items.map((item) => `${item.name} × ${item.quantity}`).join(", ");
+              const storeUrl = `${window.location.origin}/${cart.store_slug}`;
+              const message = `Hi ${cart.customer_name.split(" ")[0] || "there"}, you left ${itemSummary || "items"} in your cart at our shop. Need help completing your order? You can continue here: ${storeUrl}`;
+              const elapsedHours = Math.floor((now - Date.parse(cart.last_seen_at)) / 3_600_000);
+              const elapsed = elapsedHours >= 24 ? `${Math.floor(elapsedHours / 24)} day${Math.floor(elapsedHours / 24) === 1 ? "" : "s"} ago` : `${elapsedHours} hour${elapsedHours === 1 ? "" : "s"} ago`;
+              return (
+                <article key={cart.id} className="bg-card rounded-lg border p-4 shadow-card">
+                  <div className="flex items-start justify-between gap-3">
+                    <div className="min-w-0">
+                      <p className="font-medium text-sm truncate">{cart.customer_name}</p>
+                      <p className="text-xs text-muted-foreground mt-0.5">{cart.customer_phone} · Left {elapsed}</p>
+                    </div>
+                    <p className="font-heading font-semibold text-sm shrink-0">{formatMoney(cart.amount, cart.currency || currency)}</p>
+                  </div>
+                  <p className="text-xs text-muted-foreground mt-3 break-words">{itemSummary || "Cart items unavailable"}</p>
+                  <div className="flex items-center justify-between gap-2 mt-4">
+                    <Button asChild size="sm" className="text-xs">
+                      <a href={waUrl(message, cart.customer_phone)} target="_blank" rel="noopener noreferrer"><MessageCircle className="h-3.5 w-3.5 mr-1.5" />WhatsApp reminder</a>
+                    </Button>
+                    <Button variant="ghost" size="icon" className="h-8 w-8 text-muted-foreground" aria-label="Dismiss drop-off" title="Dismiss drop-off" onClick={() => dismissCart(cart)}><Trash2 className="h-4 w-4" /></Button>
+                  </div>
+                </article>
+              );
+            })}
+          </div>
+        )}
+      </div>
+    );
+  }
+
   if (orders.length === 0) {
     return (
       <div className="space-y-4 md:space-y-6">
@@ -249,6 +357,7 @@ export default function Orders() {
           <h1 className="font-heading text-xl sm:text-2xl md:text-3xl font-bold">Orders</h1>
           <p className="text-muted-foreground text-xs sm:text-sm mt-1">Track all orders and payments</p>
         </div>
+        {viewTabs}
         <div className="bg-card rounded-xl shadow-card">
           <EmptyState icon={ShoppingCart} title="No orders yet" description="Orders will appear here when customers complete purchases through your connected platforms." />
         </div>
@@ -289,6 +398,8 @@ export default function Orders() {
           </Button>
         </div>
       </div>
+
+      {viewTabs}
 
       <PaymentProofsPanel onReviewed={loadOrders} />
 

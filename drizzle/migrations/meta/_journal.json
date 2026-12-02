@@ -29,6 +29,13 @@
       "when": 1796098835897,
       "tag": "0003_store_recovery_and_reviews",
       "breakpoints": true
+    },
+    {
+      "idx": 4,
+      "version": "7",
+      "when": 1796174671119,
+      "tag": "0004_index_recovery_order_links",
+      "breakpoints": true
     }
   ]
 }

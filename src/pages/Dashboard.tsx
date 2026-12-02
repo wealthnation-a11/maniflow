@@ -29,6 +29,7 @@ import SessionRequired from "@/components/SessionRequired";
 import RealtimeConsentBanner from "@/components/RealtimeConsentBanner";
 import { useRealtimeSubscription } from "@/lib/realtime";
 import { formatMoney } from "@/lib/currency";
+import { isLowStock } from "../../supabase/functions/_shared/storeFollowupRules.ts";
 
 type DashboardData = {
   totalConversations: number;
@@ -52,6 +53,8 @@ type Finance = {
   totalProducts: number;
 };
 
+type LowStockProduct = { id: string; name: string; stock: number };
+
 export default function Dashboard() {
   const loading = useLoadingState();
   const isMobile = useIsMobile();
@@ -70,6 +73,7 @@ export default function Dashboard() {
     ],
   });
   const [dataLoading, setDataLoading] = useState(true);
+  const [lowStockProducts, setLowStockProducts] = useState<LowStockProduct[]>([]);
   const [finance, setFinance] = useState<Finance>({
     currency: null,
     revenue: 0,
@@ -92,7 +96,7 @@ export default function Dashboard() {
       supabase.from("messages").select("id, role, conversation_id, created_at"),
       supabase.from("platform_connections").select("platform").eq("user_id", user.id),
       supabase.from("orders").select("amount, items, delivery_fee, discount_amount, payment_status").eq("user_id", user.id),
-      supabase.from("products").select("id, name, cost_price").eq("user_id", user.id),
+      supabase.from("products").select("id, name, cost_price, stock, track_inventory").eq("user_id", user.id),
       supabase.from("profiles").select("currency").eq("id", user.id).maybeSingle(),
     ]);
 
@@ -109,6 +113,9 @@ export default function Dashboard() {
       productCost.set(p.id, Number((p as any).cost_price ?? 0));
       productCost.set(String((p as any).name || "").trim().toLowerCase(), Number((p as any).cost_price ?? 0));
     }
+    setLowStockProducts((productsRes.data || [])
+      .filter((product: any) => product.track_inventory && isLowStock(Number(product.stock)))
+      .map((product: any) => ({ id: product.id, name: product.name, stock: Number(product.stock) })));
     let revenue = 0, goodsCost = 0, deliveryFees = 0, awaitingPayment = 0, linesWithoutCost = 0;
     for (const o of orders) {
       const deliveryFee = Number((o as any).delivery_fee ?? 0);
@@ -289,6 +296,28 @@ export default function Dashboard() {
           )}
         </div>
       </div>
+
+      {lowStockProducts.length > 0 ? (
+        <section className="space-y-3" aria-labelledby="restock-heading">
+          <div className="flex items-center justify-between gap-3">
+            <div>
+              <h2 id="restock-heading" className="font-heading font-semibold text-sm sm:text-lg">Restock alerts</h2>
+              <p className="text-[10px] sm:text-xs text-muted-foreground mt-0.5">Products with two or fewer units left</p>
+            </div>
+            <Button variant="outline" size="sm" className="text-xs" onClick={() => navigate("/products")}>Manage stock</Button>
+          </div>
+          <div className="grid sm:grid-cols-2 gap-2">
+            {lowStockProducts.map((product) => (
+              <div key={product.id} className="flex items-center justify-between gap-3 border-l-2 border-warning bg-card px-3 py-2.5">
+                <span className="text-sm font-medium truncate">{product.name}</span>
+                <span className={`text-xs font-semibold shrink-0 ${product.stock === 0 ? "text-destructive" : "text-warning"}`}>
+                  {product.stock === 0 ? "Sold out" : `${product.stock} left`}
+                </span>
+              </div>
+            ))}
+          </div>
+        </section>
+      ) : null}
 
       {/* AI Activity */}
       <div className="grid lg:grid-cols-2 gap-3 md:gap-4">

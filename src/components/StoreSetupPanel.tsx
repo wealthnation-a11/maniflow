@@ -7,7 +7,7 @@ import { Button } from "@/components/ui/button";
 import { Label } from "@/components/ui/label";
 import { Switch } from "@/components/ui/switch";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
-import { Loader2, Megaphone, Plus, Trash2, Truck, Tag, BookOpen, Settings2 } from "lucide-react";
+import { Loader2, Megaphone, Plus, Trash2, Truck, Tag, BookOpen, Settings2, Star } from "lucide-react";
 import { toast } from "sonner";
 
 type Zone = { name: string; fee: number };
@@ -15,6 +15,7 @@ type Code = {
   id: string; code: string; discount_type: "percent" | "fixed"; discount_value: number;
   min_order_amount: number; max_uses: number | null; used_count: number; active: boolean;
 };
+type Review = { id: string; customer_name: string; rating: number; comment: string; approved: boolean; created_at: string };
 
 export default function StoreSetupPanel() {
   const { user } = useAuth();
@@ -25,13 +26,15 @@ export default function StoreSetupPanel() {
   const [zones, setZones] = useState<Zone[]>([]);
   const [policies, setPolicies] = useState("");
   const [codes, setCodes] = useState<Code[]>([]);
+  const [reviews, setReviews] = useState<Review[]>([]);
   const [newCode, setNewCode] = useState({ code: "", type: "percent" as "percent" | "fixed", value: "", min: "", maxUses: "" });
 
   const load = useCallback(async () => {
     if (!user) return;
-    const [{ data: p }, { data: c }] = await Promise.all([
+    const [{ data: p }, { data: c }, { data: r }] = await Promise.all([
       supabase.from("profiles").select("announcement_text, announcement_enabled, delivery_zones, store_policies").eq("id", user.id).maybeSingle(),
       supabase.from("discount_codes" as any).select("*").eq("user_id", user.id).order("created_at", { ascending: false }),
+      supabase.from("store_reviews" as any).select("id, customer_name, rating, comment, approved, created_at").eq("store_id", user.id).order("created_at", { ascending: false }),
     ]);
     if (p) {
       const d = p as any;
@@ -41,6 +44,7 @@ export default function StoreSetupPanel() {
       setPolicies(d.store_policies ?? "");
     }
     setCodes(((c as any[]) ?? []) as Code[]);
+    setReviews(((r as any[]) ?? []) as Review[]);
     setLoading(false);
   }, [user]);
 
@@ -98,6 +102,14 @@ export default function StoreSetupPanel() {
     setCodes((all) => all.filter((x) => x.id !== c.id));
   };
 
+  const moderateReview = async (review: Review, approved: boolean) => {
+    if (!user) return;
+    const { error } = await supabase.from("store_reviews" as any).update({ approved }).eq("id", review.id).eq("store_id", user.id);
+    if (error) { toast.error("Could not update this review"); return; }
+    setReviews((all) => all.map((item) => item.id === review.id ? { ...item, approved } : item));
+    toast.success(approved ? "Review approved" : "Review hidden");
+  };
+
   if (loading) {
     return (
       <div className="bg-card rounded-xl shadow-card p-5 flex items-center gap-2 text-sm text-muted-foreground">
@@ -125,11 +137,12 @@ export default function StoreSetupPanel() {
       </div>
 
       <Tabs defaultValue="announce">
-        <TabsList className="w-full grid grid-cols-4 h-auto">
+        <TabsList className="w-full grid grid-cols-5 h-auto">
           <TabsTrigger value="announce" className="text-[11px] gap-1 px-1"><Megaphone className="h-3.5 w-3.5 hidden sm:block" />Banner</TabsTrigger>
           <TabsTrigger value="delivery" className="text-[11px] gap-1 px-1"><Truck className="h-3.5 w-3.5 hidden sm:block" />Delivery</TabsTrigger>
           <TabsTrigger value="promo" className="text-[11px] gap-1 px-1"><Tag className="h-3.5 w-3.5 hidden sm:block" />Promo</TabsTrigger>
           <TabsTrigger value="policies" className="text-[11px] gap-1 px-1"><BookOpen className="h-3.5 w-3.5 hidden sm:block" />Bot info</TabsTrigger>
+          <TabsTrigger value="reviews" className="text-[11px] gap-1 px-1"><Star className="h-3.5 w-3.5 hidden sm:block" />Reviews{reviews.length ? ` (${reviews.length})` : ""}</TabsTrigger>
         </TabsList>
 
         <TabsContent value="announce" className="space-y-3 pt-2">
@@ -216,6 +229,27 @@ export default function StoreSetupPanel() {
             className="text-sm"
           />
           <div className="flex justify-end">{saveBtn}</div>
+        </TabsContent>
+
+        <TabsContent value="reviews" className="space-y-3 pt-2">
+          {reviews.length === 0 ? (
+            <p className="text-xs text-muted-foreground text-center py-4">Customer reviews will appear here after a verified buyer submits one.</p>
+          ) : (
+            <ul className="divide-y border rounded-md">
+              {reviews.map((review) => (
+                <li key={review.id} className="flex items-start gap-3 px-3 py-3">
+                  <div className="min-w-0 flex-1">
+                    <div className="flex items-center gap-1">
+                      {Array.from({ length: 5 }, (_, index) => <Star key={index} className={`h-3 w-3 ${index < review.rating ? "fill-warning text-warning" : "text-muted-foreground/30"}`} />)}
+                      <span className="ml-1 text-[10px] text-muted-foreground">{review.customer_name} · {new Date(review.created_at).toLocaleDateString()}</span>
+                    </div>
+                    {review.comment ? <p className="text-xs mt-1 whitespace-pre-wrap">{review.comment}</p> : null}
+                  </div>
+                  <Switch checked={review.approved} onCheckedChange={(checked) => moderateReview(review, checked)} aria-label={review.approved ? "Hide review" : "Approve review"} />
+                </li>
+              ))}
+            </ul>
+          )}
         </TabsContent>
       </Tabs>
     </section>

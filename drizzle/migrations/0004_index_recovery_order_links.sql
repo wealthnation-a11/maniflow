@@ -1,0 +1,1 @@
+CREATE INDEX abandoned_carts_converted_order_id_idx ON public.abandoned_carts (converted_order_id);

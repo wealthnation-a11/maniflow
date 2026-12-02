@@ -21,6 +21,7 @@ import ManiflowLogo from "@/components/ManiflowLogo";
 import StoreChat from "@/components/StoreChat";
 import StoreBottomNav from "@/components/StoreBottomNav";
 import { getTheme, themeStyle } from "@/lib/storeThemes";
+import StoreReviewsSection from "@/components/StoreReviewsSection";
 
 
 
@@ -67,6 +68,10 @@ function sessionId() {
   } catch {
     return "anon";
   }
+}
+
+function resetSessionId() {
+  try { localStorage.setItem("mf_store_session", crypto.randomUUID()); } catch { /* local storage is optional */ }
 }
 
 export default function Store() {
@@ -238,6 +243,25 @@ export default function Store() {
   const zoneFee = Number(zones.find((z) => z.name === zone)?.fee ?? 0);
   const grandTotal = Math.max(0, cartTotal - (promo?.amount ?? 0) + zoneFee);
 
+  const cartSignature = lines.map((line) => `${line.product.id}:${line.quantity}`).join("|");
+  useEffect(() => {
+    if (!store || !cartSignature || name.trim().length < 2 || phone.replace(/\D/g, "").length < 7) return;
+    const timer = window.setTimeout(() => {
+      void supabase.functions.invoke("capture-abandoned-cart", {
+        body: {
+          slug: store.store_slug,
+          session_id: sessionId(),
+          customer_name: name,
+          customer_phone: phone,
+          delivery_zone: zone,
+          discount_code: promo?.code ?? "",
+          items: lines.map((line) => ({ product_id: line.product.id, quantity: line.quantity })),
+        },
+      });
+    }, 900);
+    return () => window.clearTimeout(timer);
+  }, [store?.store_slug, cartSignature, name, phone, zone, promo?.code]);
+
   const applyPromo = async () => {
     if (!store || !promoInput.trim()) return;
     setCheckingPromo(true);
@@ -307,6 +331,7 @@ export default function Store() {
   const checkout = async () => {
     if (!store) return;
     if (zones.length > 0 && !zone) { toast.error("Please choose a delivery option"); return; }
+    const checkoutSessionId = sessionId();
     setPlacing(true);
     const { data, error } = await supabase.functions.invoke("place-store-order", {
       body: {
@@ -316,7 +341,7 @@ export default function Store() {
         note,
         delivery_zone: zone,
         discount_code: promo?.code ?? "",
-        session_id: sessionId(),
+        session_id: checkoutSessionId,
         items: lines.map((l) => ({ product_id: l.product.id, quantity: l.quantity })),
       },
     });
@@ -338,6 +363,7 @@ export default function Store() {
     setCart({});
     setPromo(null);
     setPromoInput("");
+    resetSessionId();
 
     const phoneDigits = (store.whatsapp ?? "").replace(/[^\d]/g, "");
     if (phoneDigits) {
@@ -595,6 +621,7 @@ export default function Store() {
                         <Label className="text-xs">Delivery note (optional)</Label>
                         <Textarea value={note} onChange={(e) => setNote(e.target.value)} rows={2} placeholder="Address or extra details" className="mt-1 text-sm" />
                       </div>
+                      <p className="text-[10px] text-muted-foreground">If you leave checkout, the shop may use your contact details to help complete your order.</p>
                     </div>
 
                     <Button className="w-full gradient-primary text-primary-foreground text-sm" disabled={placing} onClick={checkout}>
@@ -795,6 +822,8 @@ export default function Store() {
           </div>
         )}
       </main>
+
+      <StoreReviewsSection storeId={store.user_id} businessName={store.business_name || "this shop"} />
 
       {/* Sticky cart bar (sits above the bottom menu) */}
       {cartCount > 0 && !cartOpen ? (

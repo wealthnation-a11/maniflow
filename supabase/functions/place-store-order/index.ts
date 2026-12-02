@@ -156,6 +156,15 @@ Deno.serve(async (req) => {
 
     if (orderErr || !order) return json({ error: "Could not place your order. Please try again." }, 500);
 
+    const checkoutSessionId = String(body.session_id ?? "").trim();
+    if (/^[A-Za-z0-9_-]{1,128}$/.test(checkoutSessionId)) {
+      await supabase.from("abandoned_carts")
+        .update({ status: "converted", converted_order_id: order.id })
+        .eq("user_id", profile.id)
+        .eq("session_id", checkoutSessionId)
+        .eq("status", "open");
+    }
+
     if (discountId) {
       const { data: cur } = await supabase.from("discount_codes").select("used_count").eq("id", discountId).maybeSingle();
       await supabase.from("discount_codes").update({ used_count: (cur?.used_count ?? 0) + 1 }).eq("id", discountId);
