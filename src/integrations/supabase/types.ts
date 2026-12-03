@@ -29,6 +29,7 @@ export type Database = {
           id: string
           items: NonNullable<Json>
           last_seen_at: string
+          order_tracking_code: string | null
           session_id: string
           status: string
           store_slug: string
@@ -51,6 +52,7 @@ export type Database = {
           id?: string
           items?: NonNullable<Json>
           last_seen_at?: string
+          order_tracking_code?: string | null
           session_id: string
           status?: string
           store_slug: string
@@ -72,6 +74,7 @@ export type Database = {
           id?: string
           items?: NonNullable<Json>
           last_seen_at?: string
+          order_tracking_code?: string | null
           session_id?: string
           status?: string
           store_slug?: string
@@ -527,6 +530,7 @@ export type Database = {
           platform: Database["public"]["Enums"]["platform_type"]
           product_name: string | null
           source: string
+          source_session_id: string | null
           status: Database["public"]["Enums"]["order_status"]
           store_slug: string | null
           tracking_code: string | null
@@ -553,6 +557,7 @@ export type Database = {
           platform?: Database["public"]["Enums"]["platform_type"]
           product_name?: string | null
           source?: string
+          source_session_id?: string | null
           status?: Database["public"]["Enums"]["order_status"]
           store_slug?: string | null
           tracking_code?: string | null
@@ -578,6 +583,7 @@ export type Database = {
           platform?: Database["public"]["Enums"]["platform_type"]
           product_name?: string | null
           source?: string
+          source_session_id?: string | null
           status?: Database["public"]["Enums"]["order_status"]
           store_slug?: string | null
           tracking_code?: string | null
@@ -1064,6 +1070,24 @@ export type Database = {
       }
       is_published_store: { Args: { _user_id: string }; Returns: boolean }
       is_valid_store_theme: { Args: { p_theme: string }; Returns: boolean }
+      save_abandoned_cart: {
+        Args: {
+          p_amount: number
+          p_currency: string
+          p_customer_name: string
+          p_customer_phone: string
+          p_delivery_fee: number
+          p_delivery_zone: string
+          p_discount_amount: number
+          p_discount_code: string
+          p_items: Json
+          p_session_id: string
+          p_store_slug: string
+          p_subtotal: number
+          p_user_id: string
+        }
+        Returns: boolean
+      }
     }
     Enums: {
       app_role: "admin" | "moderator" | "user"

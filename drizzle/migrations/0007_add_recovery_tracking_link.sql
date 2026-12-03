@@ -1,0 +1,1 @@
+ALTER TABLE public.abandoned_carts ADD COLUMN order_tracking_code text;
