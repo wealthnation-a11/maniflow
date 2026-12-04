@@ -92,24 +92,21 @@ Deno.serve(async (req) => {
     }
 
     const amount = Math.max(0, subtotal - discountAmount + deliveryFee);
-    const { error: saveError } = await admin.from("abandoned_carts").upsert({
-      user_id: profile.id,
-      store_slug: profile.store_slug,
-      session_id: sessionId,
-      customer_name: customerName,
-      customer_phone: customerPhone,
-      items: lines,
-      subtotal,
-      delivery_zone: deliveryZone,
-      delivery_fee: deliveryFee,
-      discount_code: discountCode,
-      discount_amount: discountAmount,
-      amount,
-      currency: profile.currency || "NGN",
-      status: "open",
-      converted_order_id: null,
-      last_seen_at: new Date().toISOString(),
-    }, { onConflict: "user_id,session_id" });
+    const { error: saveError } = await admin.rpc("save_abandoned_cart", {
+      p_user_id: profile.id,
+      p_store_slug: profile.store_slug,
+      p_session_id: sessionId,
+      p_customer_name: customerName,
+      p_customer_phone: customerPhone,
+      p_items: lines,
+      p_subtotal: subtotal,
+      p_delivery_zone: deliveryZone,
+      p_delivery_fee: deliveryFee,
+      p_discount_code: discountCode,
+      p_discount_amount: discountAmount,
+      p_amount: amount,
+      p_currency: profile.currency || "NGN",
+    });
     if (saveError) return json({ error: "Could not save your checkout details" }, 500);
 
     return json({ captured: true });

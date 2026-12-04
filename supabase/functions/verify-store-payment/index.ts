@@ -63,6 +63,13 @@ Deno.serve(async (req) => {
       });
     }
 
+    if (paid) {
+      await admin.from("abandoned_carts")
+        .update({ status: "converted" })
+        .eq("converted_order_id", order.id)
+        .eq("status", "open");
+    }
+
     return json({ ok: true, paid, tracking_code: order.tracking_code });
   } catch (e) {
     console.error("verify-store-payment error", e);

@@ -20,6 +20,7 @@ Deno.serve(async (req) => {
     const customerName = String(body.customer_name ?? "").trim();
     const customerPhone = String(body.customer_phone ?? "").trim();
     const note = String(body.note ?? "").slice(0, 500);
+    const checkoutSessionId = String(body.session_id ?? "").trim();
     const rawItems = Array.isArray(body.items) ? body.items : [];
 
     if (!slug) return json({ error: "Missing store link" }, 400);
@@ -44,7 +45,7 @@ Deno.serve(async (req) => {
 
     const { data: profile } = await supabase
       .from("profiles")
-      .select("id, business_name, store_slug, phone, payment_details, payout_details, payouts_enabled, plan, delivery_zones")
+      .select("id, business_name, store_slug, phone, payment_details, payout_details, payouts_enabled, plan, delivery_zones, currency")
       .ilike("store_slug", slug)
       .maybeSingle();
 
@@ -144,6 +145,7 @@ Deno.serve(async (req) => {
         payment_status: "pending",
         items: lines,
         source: "store",
+        source_session_id: /^[A-Za-z0-9_-]{1,128}$/.test(checkoutSessionId) ? checkoutSessionId : null,
         store_slug: profile.store_slug,
         note,
         delivery_zone: deliveryZone,
@@ -156,13 +158,37 @@ Deno.serve(async (req) => {
 
     if (orderErr || !order) return json({ error: "Could not place your order. Please try again." }, 500);
 
-    const checkoutSessionId = String(body.session_id ?? "").trim();
     if (/^[A-Za-z0-9_-]{1,128}$/.test(checkoutSessionId)) {
-      await supabase.from("abandoned_carts")
-        .update({ status: "converted", converted_order_id: order.id })
+      const { data: existingCart } = await supabase.from("abandoned_carts")
+        .select("id, status")
         .eq("user_id", profile.id)
         .eq("session_id", checkoutSessionId)
-        .eq("status", "open");
+        .maybeSingle();
+      const recoveryRecord = {
+        user_id: profile.id,
+        store_slug: profile.store_slug,
+        session_id: checkoutSessionId,
+        customer_name: customerName,
+        customer_phone: customerPhone,
+        items: lines,
+        subtotal,
+        delivery_zone: deliveryZone,
+        delivery_fee: deliveryFee,
+        discount_code: discountCode,
+        discount_amount: discountAmount,
+        amount,
+        currency: profile.currency || "NGN",
+        status: "open",
+        converted_order_id: order.id,
+        order_tracking_code: order.tracking_code,
+        last_seen_at: new Date().toISOString(),
+      };
+      if (existingCart?.status === "open") {
+        await supabase.from("abandoned_carts").update(recoveryRecord)
+          .eq("id", existingCart.id).eq("status", "open");
+      } else if (!existingCart) {
+        await supabase.from("abandoned_carts").insert(recoveryRecord);
+      }
     }
 
     if (discountId) {

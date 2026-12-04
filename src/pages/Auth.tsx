@@ -1,4 +1,4 @@
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import { Link, useSearchParams, useNavigate } from "react-router-dom";
 import { Mail, Lock, Building2, Phone, Loader2, ArrowLeft, Eye, EyeOff } from "lucide-react";
 import ManiflowLogo from "@/components/ManiflowLogo";
@@ -89,6 +89,7 @@ export default function Auth() {
       if (existing.session) {
         authDebug.log("success", { provider: "google", message: "session already active" });
         toast.info("You're already signed in. Redirecting…");
+        sessionStorage.removeItem("mf_google_return_to");
         navigate("/dashboard");
         return;
       }
@@ -113,6 +114,7 @@ export default function Auth() {
       // Tokens already returned — verify the user via the Auth server.
       const { data: userData, error: userErr } = await supabase.auth.getUser();
       if (userErr || !userData.user) {
+        sessionStorage.removeItem("mf_google_return_to");
         const friendly = friendlyAuthError(userErr || new Error("Could not verify Google user"));
         authDebug.log("error", { provider: "google", message: friendly });
         toast.error(friendly);

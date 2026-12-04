@@ -45,6 +45,7 @@ type AbandonedCart = {
   items: Array<{ name: string; quantity: number; subtotal: number }>;
   amount: number;
   currency: string;
+  order_tracking_code: string | null;
   last_seen_at: string;
 };
 
@@ -91,7 +92,7 @@ export default function Orders() {
     if (!user) return;
     const [ordersResult, cartsResult, profileResult] = await Promise.all([
       supabase.from("orders").select("*").eq("user_id", user.id).order("created_at", { ascending: false }),
-      supabase.from("abandoned_carts" as any).select("id, store_slug, customer_name, customer_phone, items, amount, currency, last_seen_at, status").eq("user_id", user.id).eq("status", "open").order("last_seen_at", { ascending: false }),
+      supabase.from("abandoned_carts" as any).select("id, store_slug, customer_name, customer_phone, items, amount, currency, order_tracking_code, last_seen_at, status").eq("user_id", user.id).eq("status", "open").order("last_seen_at", { ascending: false }),
       supabase.from("profiles").select("currency").eq("id", user.id).maybeSingle(),
     ]);
     if (ordersResult.data) {
@@ -307,7 +308,7 @@ export default function Orders() {
         </div>
         {viewTabs}
         <div className="grid grid-cols-2 gap-3">
-          <div className="bg-card rounded-lg p-4 shadow-card text-center"><p className="font-heading text-xl font-bold">{droppedCarts.length}</p><p className="text-xs text-muted-foreground mt-1">Drop-offs over 2 hours</p></div>
+          <div className="bg-card rounded-lg p-4 shadow-card text-center"><p className="font-heading text-xl font-bold">{droppedCarts.length}</p><p className="text-xs text-muted-foreground mt-1">Drop-offs over {ABANDONED_CART_GRACE_PERIOD_MS / 3_600_000} hours</p></div>
           <div className="bg-card rounded-lg p-4 shadow-card text-center"><p className="font-heading text-xl font-bold">{formatMoney(droppedValue, currency)}</p><p className="text-xs text-muted-foreground mt-1">Potential order value</p></div>
         </div>
         {droppedCarts.length === 0 ? (
@@ -321,8 +322,12 @@ export default function Orders() {
             {droppedCarts.map((cart) => {
               const items = Array.isArray(cart.items) ? cart.items : [];
               const itemSummary = items.map((item) => `${item.name} × ${item.quantity}`).join(", ");
-              const storeUrl = `${window.location.origin}/${cart.store_slug}`;
-              const message = `Hi ${cart.customer_name.split(" ")[0] || "there"}, you left ${itemSummary || "items"} in your cart at our shop. Need help completing your order? You can continue here: ${storeUrl}`;
+              const storeUrl = cart.order_tracking_code
+                ? `${window.location.origin}/track/${cart.order_tracking_code}`
+                : `${window.location.origin}/${cart.store_slug}`;
+              const message = cart.order_tracking_code
+                ? `Hi ${cart.customer_name.split(" ")[0] || "there"}, your order for ${itemSummary || "your items"} is still awaiting payment or proof. Need help? Continue here: ${storeUrl}`
+                : `Hi ${cart.customer_name.split(" ")[0] || "there"}, you left ${itemSummary || "items"} in your cart at our shop. Need help completing your order? You can continue here: ${storeUrl}`;
               const elapsedHours = Math.floor((now - Date.parse(cart.last_seen_at)) / 3_600_000);
               const elapsed = elapsedHours >= 24 ? `${Math.floor(elapsedHours / 24)} day${Math.floor(elapsedHours / 24) === 1 ? "" : "s"} ago` : `${elapsedHours} hour${elapsedHours === 1 ? "" : "s"} ago`;
               return (

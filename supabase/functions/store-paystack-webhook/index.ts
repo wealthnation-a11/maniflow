@@ -72,5 +72,10 @@ Deno.serve(async (req) => {
     });
   }
 
+  await admin.from("abandoned_carts")
+    .update({ status: "converted" })
+    .eq("converted_order_id", order.id)
+    .eq("status", "open");
+
   return new Response("ok", { status: 200 });
 });

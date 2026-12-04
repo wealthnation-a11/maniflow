@@ -85,6 +85,11 @@ Deno.serve(async (req) => {
       return json({ error: "Could not save your proof. Please try again." }, 500);
     }
 
+    await admin.from("abandoned_carts")
+      .update({ status: "converted" })
+      .eq("converted_order_id", order.id)
+      .eq("status", "open");
+
     await admin.from("notifications").insert({
       user_id: order.user_id,
       type: "payment_proof",
