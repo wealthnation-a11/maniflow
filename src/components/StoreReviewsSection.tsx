@@ -25,8 +25,7 @@ export default function StoreReviewsSection({ storeId, businessName }: { storeId
       .select("id, customer_name, rating, comment, created_at")
       .eq("store_id", storeId)
       .eq("approved", true)
-      .order("created_at", { ascending: false })
-      .limit(20);
+      .order("created_at", { ascending: false });
     setReviews((data ?? []) as Review[]);
   }, [storeId]);
 

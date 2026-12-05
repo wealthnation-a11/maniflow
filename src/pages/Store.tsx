@@ -143,7 +143,7 @@ export default function Store() {
             price: Number(p.price),
             min_price: Number(p.min_price ?? 0),
             track_inventory: p.track_inventory ?? true,
-            low_stock_threshold: p.low_stock_threshold ?? 5,
+            low_stock_threshold: p.low_stock_threshold ?? 2,
           })));
         }
       }

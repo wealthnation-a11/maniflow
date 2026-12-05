@@ -302,7 +302,7 @@ export default function Orders() {
         <div className="flex items-start sm:items-center justify-between gap-3 flex-wrap">
           <div>
             <h1 className="font-heading text-xl sm:text-2xl md:text-3xl font-bold">Checkout drop-offs</h1>
-            <p className="text-muted-foreground text-xs sm:text-sm mt-1">Shoppers who left items before placing an order</p>
+            <p className="text-muted-foreground text-xs sm:text-sm mt-1">Unfinished checkouts and orders still waiting for payment or proof</p>
           </div>
           <Button variant="outline" size="sm" onClick={loadOrders} className="text-xs"><RefreshCw className="h-3.5 w-3.5 mr-1.5" />Refresh</Button>
         </div>
@@ -315,7 +315,7 @@ export default function Orders() {
           <div className="bg-card rounded-lg p-8 text-center shadow-card">
             <ShoppingCart className="h-8 w-8 mx-auto text-muted-foreground mb-2" />
             <p className="font-medium text-sm">No checkout drop-offs yet</p>
-            <p className="text-xs text-muted-foreground mt-1">A checkout appears here after the shopper leaves it unfinished for two hours.</p>
+            <p className="text-xs text-muted-foreground mt-1">A checkout appears here after two hours without a completed payment or payment proof.</p>
           </div>
         ) : (
           <div className="space-y-3">

@@ -137,7 +137,7 @@ export default function StoreSetupPanel() {
       </div>
 
       <Tabs defaultValue="announce">
-        <TabsList className="w-full grid grid-cols-5 h-auto">
+        <TabsList className="w-full grid grid-cols-3 sm:grid-cols-5 h-auto">
           <TabsTrigger value="announce" className="text-[11px] gap-1 px-1"><Megaphone className="h-3.5 w-3.5 hidden sm:block" />Banner</TabsTrigger>
           <TabsTrigger value="delivery" className="text-[11px] gap-1 px-1"><Truck className="h-3.5 w-3.5 hidden sm:block" />Delivery</TabsTrigger>
           <TabsTrigger value="promo" className="text-[11px] gap-1 px-1"><Tag className="h-3.5 w-3.5 hidden sm:block" />Promo</TabsTrigger>
