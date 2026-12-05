@@ -34,7 +34,7 @@ export default function StoreSetupPanel() {
     const [{ data: p }, { data: c }, { data: r }] = await Promise.all([
       supabase.from("profiles").select("announcement_text, announcement_enabled, delivery_zones, store_policies").eq("id", user.id).maybeSingle(),
       supabase.from("discount_codes" as any).select("*").eq("user_id", user.id).order("created_at", { ascending: false }),
-      supabase.from("store_reviews" as any).select("id, customer_name, rating, comment, approved, created_at").eq("store_id", user.id).order("created_at", { ascending: false }),
+      supabase.from("store_reviews").select("id, customer_name, rating, comment, approved, created_at").eq("store_id", user.id).order("created_at", { ascending: false }),
     ]);
     if (p) {
       const d = p as any;
@@ -44,7 +44,7 @@ export default function StoreSetupPanel() {
       setPolicies(d.store_policies ?? "");
     }
     setCodes(((c as any[]) ?? []) as Code[]);
-    setReviews(((r as any[]) ?? []) as Review[]);
+    setReviews(r ?? []);
     setLoading(false);
   }, [user]);
 
@@ -104,7 +104,7 @@ export default function StoreSetupPanel() {
 
   const moderateReview = async (review: Review, approved: boolean) => {
     if (!user) return;
-    const { error } = await supabase.from("store_reviews" as any).update({ approved }).eq("id", review.id).eq("store_id", user.id);
+    const { error } = await supabase.from("store_reviews").update({ approved }).eq("id", review.id).eq("store_id", user.id);
     if (error) { toast.error("Could not update this review"); return; }
     setReviews((all) => all.map((item) => item.id === review.id ? { ...item, approved } : item));
     toast.success(approved ? "Review approved" : "Review hidden");

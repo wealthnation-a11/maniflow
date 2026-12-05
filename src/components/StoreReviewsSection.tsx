@@ -21,12 +21,12 @@ export default function StoreReviewsSection({ storeId, businessName }: { storeId
   const [submitting, setSubmitting] = useState(false);
 
   const loadReviews = useCallback(async () => {
-    const { data } = await supabase.from("store_reviews" as any)
+    const { data } = await supabase.from("store_reviews")
       .select("id, customer_name, rating, comment, created_at")
       .eq("store_id", storeId)
       .eq("approved", true)
       .order("created_at", { ascending: false });
-    setReviews((data ?? []) as Review[]);
+    setReviews(data ?? []);
   }, [storeId]);
 
   useEffect(() => { loadReviews(); }, [loadReviews]);
@@ -43,7 +43,13 @@ export default function StoreReviewsSection({ storeId, businessName }: { storeId
     });
     setSubmitting(false);
     if (error || (data as any)?.error) {
-      toast.error((data as any)?.error || "Could not submit your review");
+      let message = (data as any)?.error || "Could not submit your review";
+      const context = (error as any)?.context;
+      if (context instanceof Response) {
+        const responseBody = await context.clone().json().catch(() => null);
+        message = responseBody?.error || message;
+      }
+      toast.error(message);
       return;
     }
     toast.success("Thanks — your review was sent to the shop owner for approval.");

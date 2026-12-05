@@ -42,7 +42,7 @@ type AbandonedCart = {
   store_slug: string;
   customer_name: string;
   customer_phone: string;
-  items: Array<{ name: string; quantity: number; subtotal: number }>;
+  items: unknown;
   amount: number;
   currency: string;
   order_tracking_code: string | null;
@@ -92,7 +92,7 @@ export default function Orders() {
     if (!user) return;
     const [ordersResult, cartsResult, profileResult] = await Promise.all([
       supabase.from("orders").select("*").eq("user_id", user.id).order("created_at", { ascending: false }),
-      supabase.from("abandoned_carts" as any).select("id, store_slug, customer_name, customer_phone, items, amount, currency, order_tracking_code, last_seen_at, status").eq("user_id", user.id).eq("status", "open").order("last_seen_at", { ascending: false }),
+      supabase.from("abandoned_carts").select("id, store_slug, customer_name, customer_phone, items, amount, currency, order_tracking_code, last_seen_at, status").eq("user_id", user.id).eq("status", "open").order("last_seen_at", { ascending: false }),
       supabase.from("profiles").select("currency").eq("id", user.id).maybeSingle(),
     ]);
     if (ordersResult.data) {
@@ -103,7 +103,7 @@ export default function Orders() {
       })));
       setLastSyncAt(Date.now());
     }
-    setAbandonedCarts((cartsResult.data ?? []) as AbandonedCart[]);
+    setAbandonedCarts(cartsResult.data ?? []);
     setCurrency((profileResult.data as any)?.currency ?? null);
     setDbLoading(false);
   };
@@ -291,7 +291,7 @@ export default function Orders() {
 
   const dismissCart = async (cart: AbandonedCart) => {
     if (!user) return;
-    const { error } = await supabase.from("abandoned_carts" as any).delete().eq("id", cart.id).eq("user_id", user.id);
+    const { error } = await supabase.from("abandoned_carts").delete().eq("id", cart.id).eq("user_id", user.id);
     if (error) { toast.error("Could not remove this drop-off"); return; }
     setAbandonedCarts((current) => current.filter((entry) => entry.id !== cart.id));
   };
@@ -320,7 +320,7 @@ export default function Orders() {
         ) : (
           <div className="space-y-3">
             {droppedCarts.map((cart) => {
-              const items = Array.isArray(cart.items) ? cart.items : [];
+              const items = Array.isArray(cart.items) ? cart.items as Array<{ name: string; quantity: number; subtotal: number }> : [];
               const itemSummary = items.map((item) => `${item.name} × ${item.quantity}`).join(", ");
               const storeUrl = cart.order_tracking_code
                 ? `${window.location.origin}/track/${cart.order_tracking_code}`
