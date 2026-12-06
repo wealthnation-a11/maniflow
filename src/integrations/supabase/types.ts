@@ -920,6 +920,7 @@ export type Database = {
           customer_name: string
           id: string
           order_id: string
+          photo_path: string | null
           rating: number
           store_id: string
           updated_at: string
@@ -932,6 +933,7 @@ export type Database = {
           customer_name: string
           id?: string
           order_id: string
+          photo_path?: string | null
           rating: number
           store_id: string
           updated_at?: string
@@ -943,6 +945,7 @@ export type Database = {
           customer_name?: string
           id?: string
           order_id?: string
+          photo_path?: string | null
           rating?: number
           store_id?: string
           updated_at?: string

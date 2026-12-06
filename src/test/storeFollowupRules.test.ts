@@ -1,9 +1,11 @@
 import { describe, expect, it } from "vitest";
 import {
   ABANDONED_CART_GRACE_PERIOD_MS,
+  isValidReviewPhoto,
   isLowStock,
   isRecoveryEligible,
   isReviewEligible,
+  MAX_REVIEW_PHOTO_BYTES,
 } from "../../supabase/functions/_shared/storeFollowupRules.ts";
 
 describe("store follow-up rules", () => {
@@ -23,5 +25,11 @@ describe("store follow-up rules", () => {
     expect(isReviewEligible("paid", "processing")).toBe(true);
     expect(isReviewEligible("pending", "delivered")).toBe(true);
     expect(isReviewEligible("pending", "processing")).toBe(false);
+  });
+
+  it("accepts PNG, JPG, or WEBP review photos up to five megabytes", () => {
+    expect(isValidReviewPhoto("image/jpeg", MAX_REVIEW_PHOTO_BYTES)).toBe(true);
+    expect(isValidReviewPhoto("image/webp", MAX_REVIEW_PHOTO_BYTES + 1)).toBe(false);
+    expect(isValidReviewPhoto("image/svg+xml", 1024)).toBe(false);
   });
 });

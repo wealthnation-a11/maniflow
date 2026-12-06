@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useMemo, useState } from "react";
+import { ChangeEvent, useCallback, useEffect, useMemo, useState } from "react";
 import { Star } from "lucide-react";
 import { supabase } from "@/integrations/supabase/client";
 import { Button } from "@/components/ui/button";
@@ -9,8 +9,19 @@ import {
   Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle,
 } from "@/components/ui/dialog";
 import { toast } from "sonner";
+import ReviewPhoto from "@/components/ReviewPhoto";
+import { isValidReviewPhoto, MAX_REVIEW_PHOTO_BYTES } from "../../supabase/functions/_shared/storeFollowupRules.ts";
 
-type Review = { id: string; customer_name: string; rating: number; comment: string; created_at: string };
+type Review = { id: string; customer_name: string; rating: number; comment: string; photo_path: string | null; created_at: string };
+
+function readPhotoDataUrl(file: File): Promise<string> {
+  return new Promise((resolve, reject) => {
+    const reader = new FileReader();
+    reader.onload = () => typeof reader.result === "string" ? resolve(reader.result) : reject(new Error("Could not read photo"));
+    reader.onerror = () => reject(new Error("Could not read photo"));
+    reader.readAsDataURL(file);
+  });
+}
 
 export default function StoreReviewsSection({ storeId, businessName }: { storeId: string; businessName: string }) {
   const [reviews, setReviews] = useState<Review[]>([]);
@@ -19,10 +30,13 @@ export default function StoreReviewsSection({ storeId, businessName }: { storeId
   const [rating, setRating] = useState(5);
   const [comment, setComment] = useState("");
   const [submitting, setSubmitting] = useState(false);
+  const [photoFile, setPhotoFile] = useState<File | null>(null);
+  const [photoPreview, setPhotoPreview] = useState<string | null>(null);
+  const [photoError, setPhotoError] = useState("");
 
   const loadReviews = useCallback(async () => {
     const { data } = await supabase.from("store_reviews")
-      .select("id, customer_name, rating, comment, created_at")
+      .select("id, customer_name, rating, comment, photo_path, created_at")
       .eq("store_id", storeId)
       .eq("approved", true)
       .order("created_at", { ascending: false });
@@ -30,6 +44,7 @@ export default function StoreReviewsSection({ storeId, businessName }: { storeId
   }, [storeId]);
 
   useEffect(() => { loadReviews(); }, [loadReviews]);
+  useEffect(() => () => { if (photoPreview) URL.revokeObjectURL(photoPreview); }, [photoPreview]);
 
   const average = useMemo(() => reviews.length
     ? reviews.reduce((sum, review) => sum + Number(review.rating), 0) / reviews.length
@@ -38,25 +53,51 @@ export default function StoreReviewsSection({ storeId, businessName }: { storeId
   const submitReview = async () => {
     if (trackingCode.trim().length < 6) { toast.error("Enter the tracking code from your order"); return; }
     setSubmitting(true);
-    const { data, error } = await supabase.functions.invoke("submit-store-review", {
-      body: { tracking_code: trackingCode.trim(), rating, comment },
-    });
-    setSubmitting(false);
-    if (error || (data as any)?.error) {
-      let message = (data as any)?.error || "Could not submit your review";
-      const context = (error as any)?.context;
-      if (context instanceof Response) {
-        const responseBody = await context.clone().json().catch(() => null);
-        message = responseBody?.error || message;
+    try {
+      const photoDataUrl = photoFile ? await readPhotoDataUrl(photoFile) : "";
+      const { data, error } = await supabase.functions.invoke("submit-store-review", {
+        body: { tracking_code: trackingCode.trim(), rating, comment, photo_data_url: photoDataUrl },
+      });
+      if (error || (data as any)?.error) {
+        let message = (data as any)?.error || "Could not submit your review";
+        const context = (error as any)?.context;
+        if (context instanceof Response) {
+          const responseBody = await context.clone().json().catch(() => null);
+          message = responseBody?.error || message;
+        }
+        toast.error(message);
+        return;
       }
-      toast.error(message);
+      toast.success("Thanks — your review was sent to the shop owner for approval.");
+      setOpen(false);
+      setTrackingCode("");
+      setRating(5);
+      setComment("");
+      setPhotoFile(null);
+      setPhotoPreview(null);
+      setPhotoError("");
+    } catch {
+      toast.error("Could not submit your review");
+    } finally {
+      setSubmitting(false);
+    }
+  };
+
+  const handlePhotoChange = (event: ChangeEvent<HTMLInputElement>) => {
+    const file = event.currentTarget.files?.[0] ?? null;
+    setPhotoError("");
+    if (!file) { setPhotoFile(null); setPhotoPreview(null); return; }
+    if (!isValidReviewPhoto(file.type, file.size)) {
+      setPhotoFile(null);
+      setPhotoPreview(null);
+      setPhotoError(file.size > MAX_REVIEW_PHOTO_BYTES
+        ? `Photo must be ${MAX_REVIEW_PHOTO_BYTES / (1024 * 1024)} MB or smaller.`
+        : "Choose a PNG, JPG, or WEBP photo.");
+      event.currentTarget.value = "";
       return;
     }
-    toast.success("Thanks — your review was sent to the shop owner for approval.");
-    setOpen(false);
-    setTrackingCode("");
-    setRating(5);
-    setComment("");
+    setPhotoFile(file);
+    setPhotoPreview(URL.createObjectURL(file));
   };
 
   return (
@@ -93,6 +134,7 @@ export default function StoreReviewsSection({ storeId, businessName }: { storeId
                 </div>
               </div>
               {review.comment ? <p className="text-sm mt-2 whitespace-pre-wrap">{review.comment}</p> : null}
+              <ReviewPhoto reviewId={review.id} photoPath={review.photo_path} alt={`Photo shared by ${review.customer_name}`} />
             </li>
           ))}
         </ul>
@@ -125,6 +167,12 @@ export default function StoreReviewsSection({ storeId, businessName }: { storeId
             <div>
               <Label htmlFor="review-comment" className="text-xs">Comment (optional)</Label>
               <Textarea id="review-comment" value={comment} onChange={(event) => setComment(event.target.value)} maxLength={1000} rows={4} placeholder="How was your experience?" className="mt-1" />
+            </div>
+            <div>
+              <Label htmlFor="review-photo" className="text-xs">Photo (optional, up to 5 MB)</Label>
+              <Input id="review-photo" type="file" accept="image/png,image/jpeg,image/webp" onChange={handlePhotoChange} className="mt-1 text-xs" />
+              {photoError ? <p className="text-xs text-destructive mt-1">{photoError}</p> : null}
+              {photoPreview ? <img src={photoPreview} alt="Review photo preview" className="mt-2 max-h-40 max-w-full rounded-md object-contain" /> : null}
             </div>
             <Button className="w-full" disabled={submitting || trackingCode.trim().length < 6} onClick={submitReview}>
               {submitting ? "Sending…" : "Submit review"}

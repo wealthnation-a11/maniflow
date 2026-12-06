@@ -1,0 +1,2 @@
+ALTER TABLE public.store_reviews ADD COLUMN photo_path text;
+CREATE POLICY "Service role manages store review photos" ON storage.objects FOR ALL TO service_role USING (bucket_id = 'store-review-photos') WITH CHECK (bucket_id = 'store-review-photos');

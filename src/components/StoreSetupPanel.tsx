@@ -9,13 +9,14 @@ import { Switch } from "@/components/ui/switch";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import { Loader2, Megaphone, Plus, Trash2, Truck, Tag, BookOpen, Settings2, Star } from "lucide-react";
 import { toast } from "sonner";
+import ReviewPhoto from "@/components/ReviewPhoto";
 
 type Zone = { name: string; fee: number };
 type Code = {
   id: string; code: string; discount_type: "percent" | "fixed"; discount_value: number;
   min_order_amount: number; max_uses: number | null; used_count: number; active: boolean;
 };
-type Review = { id: string; customer_name: string; rating: number; comment: string; approved: boolean; created_at: string };
+type Review = { id: string; customer_name: string; rating: number; comment: string; photo_path: string | null; approved: boolean; created_at: string };
 
 export default function StoreSetupPanel() {
   const { user } = useAuth();
@@ -34,7 +35,7 @@ export default function StoreSetupPanel() {
     const [{ data: p }, { data: c }, { data: r }] = await Promise.all([
       supabase.from("profiles").select("announcement_text, announcement_enabled, delivery_zones, store_policies").eq("id", user.id).maybeSingle(),
       supabase.from("discount_codes" as any).select("*").eq("user_id", user.id).order("created_at", { ascending: false }),
-      supabase.from("store_reviews").select("id, customer_name, rating, comment, approved, created_at").eq("store_id", user.id).order("created_at", { ascending: false }),
+      supabase.from("store_reviews").select("id, customer_name, rating, comment, photo_path, approved, created_at").eq("store_id", user.id).order("created_at", { ascending: false }),
     ]);
     if (p) {
       const d = p as any;
@@ -244,6 +245,7 @@ export default function StoreSetupPanel() {
                       <span className="ml-1 text-[10px] text-muted-foreground">{review.customer_name} · {new Date(review.created_at).toLocaleDateString()}</span>
                     </div>
                     {review.comment ? <p className="text-xs mt-1 whitespace-pre-wrap">{review.comment}</p> : null}
+                    <ReviewPhoto reviewId={review.id} photoPath={review.photo_path} alt={`Photo shared by ${review.customer_name}`} />
                   </div>
                   <Switch checked={review.approved} onCheckedChange={(checked) => moderateReview(review, checked)} aria-label={review.approved ? "Hide review" : "Approve review"} />
                 </li>
